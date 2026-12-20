@@ -12,7 +12,7 @@ served by llama.cpp. The numbers below were measured on a Mac mini M4 16 GB; no 
 
 - Apple Silicon の Mac（測定は Mac mini M4、メモリ 16GB）
 - `llama-server`（llama.cpp。測定に使ったのは Homebrew の build 12977、commit 1579b0254）
-- Python 3.9 以上（標準ライブラリだけで動きます）
+- Python 3.10 以上（標準ライブラリだけで動きます）
 - `curl`、ディスクの空き 6GB 程度
 
 ## 使い方

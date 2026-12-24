@@ -4,9 +4,13 @@
 2つの GGUF モデル（合計 5.68 GB）を [llama.cpp](https://github.com/ggml-org/llama.cpp) の `llama-server` で動かし、
 質問の種類ごとに決まった手順で答えます。モデルとデータはこのリポジトリに含めず、`localllm setup` でダウンロードします。
 
+0.2.0 から、代わりに [Neutrino-2](https://huggingface.co/FermionResearch/Neutrino-2)（Fermion Research）1つだけで答える方式も選べます
+（`localllm --neutrino2`）。答えは正確になりますが、短い質問では遅くなります。くわしくは「[Neutrino-2 の方式](#neutrino-2-の方式)」。
+
 *English summary: a terminal assistant for a 16 GB Apple Silicon Mac. It routes each question to a fixed pipeline
 (arithmetic, ordering logic, Japanese multiple choice, free chat) built on LFM2-8B-A1B (Q4_K_M) and Qwen3.5-0.8B (Q6_K)
-served by llama.cpp. The numbers below were measured on a Mac mini M4 16 GB; no comparison with other assistants is claimed.*
+served by llama.cpp.
+Since 0.2.0, `--neutrino2` answers with Neutrino-2 alone instead: more accurate, slower on short questions. The numbers below were measured on a Mac mini M4 16 GB; no comparison with other assistants is claimed.*
 
 ## 必要なもの
 
@@ -30,7 +34,7 @@ localllm stop                    # 立てたサーバーを止める
 対話モードのコマンド: `/math` `/logic` `/choice` `/chat`（種類を指定）、`/auto`（自動に戻す）、`/mem`（覚えている会話の量）、
 `/reset`（会話を消す）、`/quit`。1回だけ聞くときの種類の指定は `localllm --mode logic "..."`。
 
-環境変数: `LOCALLLM_HOME`（既定 `~/.llm-local`）、`LOCALLLM_SERVER_BIN`（`llama-server` の場所。既定は PATH から探す）。
+環境変数: `LOCALLLM_HOME`（既定 `~/.llm-local`）、`LOCALLLM_BACKEND`（`llama` か `neutrino2`）、`LOCALLLM_SERVER_BIN`（`llama-server` の場所。既定は PATH から探す）。
 
 ## しくみ
 
@@ -48,7 +52,45 @@ localllm stop                    # 立てたサーバーを止める
 - v4 が使えるのは、BIG-Bench Hard の logical_deduction と同じ形（文のあとに `Options:` の行、続けて `(A) ...`）の問題だけです。ほかの形では K2 が答えます。
 - 振り分けの規則そのものは測定していません。間違えたときは種類を指定してください。
 
-## 測定結果
+## Neutrino-2 の方式
+
+```sh
+localllm --neutrino2 setup       # 専用ランタイムとモデル（約 6.3 GB）を ~/.llm-local/neutrino2 に入れ、モデルの sha256 を確かめる
+localllm --neutrino2 "質問"
+localllm --neutrino2             # 対話モード
+localllm stop                    # 止める（約 6 GB のメモリが空く）
+```
+
+毎回付けないときは `export LOCALLLM_BACKEND=neutrino2`。`llama-server` と上の2モデルは要りません。
+
+- 動作を確かめたのは macOS、Python 3.14、`fermion-research` 0.3.6 だけです。
+- 算数・論理・日本語の選択問題の指示文は上の表と同じです。論理は、式に直して全通り調べ、決まらなければ普通に解きます。
+- 生成設定はすべて同じです（temperature 0.6、top_p 0.95、考える上限 4096 トークン、返答の上限 5120 トークン）。
+- 会話は約 16000 トークンまで覚えます（文字数からの見積もり）。約 15000 トークンを一度に渡すと最初の返答に約 100 秒かかり、続きの質問は 6〜9 秒でした。
+- 同じ文の繰り返しになったら止めます。
+- サーバーは `sandbox-exec` で、外への通信、専用フォルダと一時フォルダ以外への書き込み、書類やキーチェーンなどの読み取りを止めて動かします。
+- 事実の間違いがあります。動作確認では富士山の高さを 3,976 メートルと答えました（正しくは 3,776）。
+
+### 測定結果（300 問、2026-12-24、Mac mini M4 16GB、1回だけ）
+
+比べた相手は、上の2モデルの方式に、難しい論理とコードだけ LFM3-1.7B が解き直す段を足した版です。**この版はリポジトリに入れていません。**
+
+| 種類 | 問題 | Neutrino-2 | 比べた版 | 中央値（秒） | p95（秒） |
+|---|---|---|---|---|---|
+| 論理 | 自動生成の並べ方の問題 90 問 | 90 | 86 | 31.5 / 5.7 | 58.5 / 181.5 |
+| 算数 | GSM-Symbolic p1 から 80 問 | 73 | 60 | 11.5 / 2.9 | 39.2 / 9.0 |
+| コード | MBPP（sanitized 版にない問題）から 80 問 | 61 | 51 | 10.6 / 3.9 | 61.0 / 111.9 |
+| 日本語の選択問題 | JCommonsenseQA v1.3 train から 50 問 | 48 | 40 | 6.2 / 0.2 | 20.7 / 0.3 |
+| **合計** | 300 問 | **272（90.7%）** | **237（79.0%）** | 14.1 / 3.4 | 54.9 / 110.8 |
+
+- 差は +11.7 ポイント（95% 信頼区間 +7.6〜+15.7、McNemar 正確検定 p = 3×10⁻⁸）。論理だけでは、差があるとまでは言えません（Holm 補正後 p = 0.125）。
+- 問題は次の「測定結果」の表とは別なので、表どうしの正答率は比べられません。
+- 算数・コード・日本語は公開データなので、どのモデルも学習で見ている可能性があります。正解データの誤りは直していません。
+- コードでは、テストの1本目だけを質問に見せ、すべてのテストに通ったものを正解としました。
+- 測定は接続切れと時間の上限で2回止まり、残りの問題だけを続けました。
+- Neutrino-2 の生成速度は中央値 40 トークン/秒、メモリは最大 6.3 GB でした。
+
+## 測定結果（2モデルの方式）
 
 Mac mini M4 16GB で測った値だけを載せます。どれも1回だけ測ったもので、ほかのアシスタントとの比較はしていません。
 
@@ -89,4 +131,6 @@ PYTHONPATH=src:tests python3 -m unittest discover -s tests
   - LFM2-8B-A1B: [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM2-8B-A1B/blob/main/LICENSE)。
     年間売上 1,000 万米ドル以上の組織による商用利用は許諾されていません。条件は原文を確認してください。
   - Qwen3.5-0.8B: [Apache License 2.0](https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/main/LICENSE)
+  - Neutrino-2（`--neutrino2` を選んだときだけ）: Fermion Community License 1.1。個人・非商用は無料です。
+    出力をほかの言語モデルの学習や改善に使うことは禁じられています。条件は[配布元](https://huggingface.co/FermionResearch/Neutrino-2)の原文を確認してください。
 - 論理の例題（few-shot）は、このプロジェクトで書いたもので、BIG-Bench / BBH の問題ではありません。

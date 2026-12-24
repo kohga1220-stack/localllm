@@ -37,11 +37,14 @@ class FakeServer:
                     return
                 text, finish = outer.replies.pop(0)
                 if body.get("stream"):
-                    for i in range(0, len(text), 5):
-                        chunk = {"choices": [{"delta": {"content": text[i:i + 5]}, "finish_reason": None}]}
-                        self.wfile.write(("data: " + json.dumps(chunk) + "\n\n").encode())
-                    end = {"choices": [{"delta": {}, "finish_reason": finish}]}
-                    self.wfile.write(("data: " + json.dumps(end) + "\n\ndata: [DONE]\n\n").encode())
+                    try:
+                        for i in range(0, len(text), 5):
+                            chunk = {"choices": [{"delta": {"content": text[i:i + 5]}, "finish_reason": None}]}
+                            self.wfile.write(("data: " + json.dumps(chunk) + "\n\n").encode())
+                        end = {"choices": [{"delta": {}, "finish_reason": finish}]}
+                        self.wfile.write(("data: " + json.dumps(end) + "\n\ndata: [DONE]\n\n").encode())
+                    except OSError:  # the client stopped reading (loop detection)
+                        pass
                 else:
                     self.wfile.write(json.dumps({
                         "choices": [{"message": {"content": text}, "finish_reason": finish}],

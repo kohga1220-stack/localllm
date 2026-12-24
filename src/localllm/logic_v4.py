@@ -159,6 +159,8 @@ def parse(text, n_sents, letters):
             (s_lines if key.startswith("S") and key[1:].isdigit() else o_lines).setdefault(key, expr)
     if not items or len(set(items)) != len(items):
         raise ValueError("items missing or duplicated")
+    if len(items) > 9:
+        raise ValueError("too many items to try every ordering")
     if sorted(int(k[1:]) for k in s_lines) != list(range(1, n_sents + 1)):
         raise ValueError(f"statement lines do not match ({sorted(s_lines)} / {n_sents} sentences)")
     if sorted(o_lines) != sorted(letters):
@@ -191,6 +193,6 @@ def translate_and_solve(question, text):
     _, n_sents, letters = render_user(question)
     try:
         items, facts, opts = parse(text, n_sents, letters)
-    except (ValueError, SyntaxError) as e:
+    except (ValueError, SyntaxError, AttributeError, TypeError) as e:  # e.g. "items = [...]"
         return None, {"error": str(e)[:120]}
     return solve(items, facts, opts)

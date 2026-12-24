@@ -8,6 +8,7 @@ import os
 HOME = os.path.expanduser(os.environ.get("LOCALLLM_HOME", "~/.llm-local"))
 MODELS_DIR = os.path.join(HOME, "models")
 RUN_DIR = os.path.join(HOME, "run")
+BACKEND = os.environ.get("LOCALLLM_BACKEND", "llama")  # "llama" (the two models below) or "neutrino2"
 
 MODELS = {
     # Main model: answers everything except the first try of the logic fallback chain.

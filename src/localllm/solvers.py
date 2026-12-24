@@ -4,7 +4,7 @@ import sys
 import time
 import unicodedata
 
-from . import config, logic_v4, server
+from . import config, logic_v4, neutrino2, server
 from .config import GEN, INSTR, JCQA_PROMPT, K2, MATH_INSTR
 from .extract import extract_choice, extract_math, fmt_num
 from .router import route
@@ -84,16 +84,18 @@ def solve_chat(history, out):
 
 def answer(q, mode="auto", out=sys.stdout, history=None):
     mode = route(q) if mode == "auto" else mode
-    server.start("main")
+    n2 = config.BACKEND == "neutrino2"
+    (neutrino2 if n2 else server).start("main")
+    p = neutrino2 if n2 else sys.modules[__name__]
     t0 = time.time()
     if mode == "math":
-        r = solve_math(q, out)
+        r = p.solve_math(q, out)
     elif mode == "logic":
-        r = solve_logic(q, out)
+        r = p.solve_logic(q, out)
     elif mode == "choice":
-        r = solve_choice(q, out)
+        r = p.solve_choice(q, out)
     else:
-        r = solve_chat((history or []) + [{"role": "user", "content": q}], out)
+        r = p.solve_chat((history or []) + [{"role": "user", "content": q}], out)
     r["mode"], r["seconds"] = mode, round(time.time() - t0, 2)
     if r.get("answer") is not None:
         out.write(f"\n答え: {r['answer']}\n")

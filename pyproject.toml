@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "localllm"
-version = "0.1.0"
+version = "0.2.0"
 description = "A terminal assistant that runs two small GGUF models with llama.cpp on a 16 GB Mac"
 readme = "README.md"
 license = { text = "MIT" }

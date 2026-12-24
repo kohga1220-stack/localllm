@@ -2,7 +2,7 @@
 import re
 import sys
 
-from . import config, server, solvers
+from . import config, neutrino2, server, solvers
 from .router import route
 
 HELP = ("ローカルLLM（/math /logic /choice /chat で種類を指定、/reset で会話を消す、"
@@ -21,7 +21,9 @@ def trim(history, new_tokens, budget=config.BUDGET):
 
 
 def repl(counter=None, inp=None, out=None):
-    counter = counter or server.count_tokens
+    backend = neutrino2 if config.BACKEND == "neutrino2" else server
+    budget = neutrino2.BUDGET if backend is neutrino2 else config.BUDGET
+    counter = counter or backend.count_tokens
     inp = inp or (lambda p: input(p))
     out = out or sys.stdout
     out.write(HELP)
@@ -42,7 +44,7 @@ def repl(counter=None, inp=None, out=None):
             continue
         if q == "/mem":
             used = sum(t for _, t in history)
-            out.write(f"覚えている会話: {len(history) // 2} 往復、{used} / {config.BUDGET} トークン\n")
+            out.write(f"覚えている会話: {len(history) // 2} 往復、{used} / {budget} トークン\n")
             continue
         m = re.match(r"^/(math|logic|choice|chat|auto)\s*(.*)$", q, re.S)
         if m:
@@ -55,12 +57,12 @@ def repl(counter=None, inp=None, out=None):
         if kind != "chat":
             solvers.answer(q, mode, out=out)  # math, logic and choice questions are not kept in the history
             continue
-        server.start("main")
+        backend.start("main")
         q_tok = counter(q) + config.PER_MSG_OVERHEAD
-        if q_tok > config.BUDGET:
-            out.write(f"質問が長すぎる（{q_tok} トークン、上限 {config.BUDGET}）。短くして送り直す。\n")
+        if q_tok > budget:
+            out.write(f"質問が長すぎる（{q_tok} トークン、上限 {budget}）。短くして送り直す。\n")
             continue
-        history, dropped = trim(history, q_tok)
+        history, dropped = trim(history, q_tok, budget)
         if dropped:
             out.write(f"（古い会話を {dropped} 往復分忘れた）\n")
         r = solvers.answer(q, "chat", out=out, history=[msg for msg, _ in history])
